@@ -1,19 +1,36 @@
 import { useMemo, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import events from './data/events';
-import { planVisit, selectVisitCandidate, formatMoney, formatTime, formatDuration } from './lib/planner';
+import { reviewedListings, planVisit, selectVisitCandidate, formatMoney, formatTime, formatDuration } from './lib/planner';
 import { generatePocketHtml, buildIcs } from './lib/export';
-import type { CardShow, Category, VisitCandidate, VisitRequest } from './lib/types';
+import type { Category, VisitCandidate, VisitRequest } from './lib/types';
 
 const labels: Record<Category, string> = { pokemon: 'Pokémon', sports: 'Sports', magic: 'Magic', 'one-piece': 'One Piece', yugioh: 'Yu-Gi-Oh!', lorcana: 'Lorcana', general: 'Other / mixed cards' };
 const allCategories = Object.keys(labels) as Category[];
-const tradeExample: VisitRequest = {
-  date: '2026-12-05', from: '18:00', until: '20:00', adults: 1, childAges: [],
-  budgetCents: 0, goal: 'trade', categories: ['general'], purchaseMode: 'advance',
-};
 const shortDate = (date: string) => new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
 const longDate = (date: string) => new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
-const purchaseDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const now = new Date();
+const vegasDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' });
+const vegasTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Los_Angeles', hour: '2-digit', minute: '2-digit' });
+const purchaseDate = vegasDate.format(now);
+const purchaseTime = vegasTime.format(now);
+const listings = reviewedListings(events, purchaseDate);
+const expired = listings[0].archived;
+type Listing = typeof listings[number];
+
+function exampleVisit({ session }: Listing): VisitRequest {
+  return {
+    date: session.date, from: session.start, until: session.end,
+    adults: 1, childAges: [], budgetCents: 3000, purchaseMode: 'advance',
+    categories: allCategories, goal: session.kind === 'trade' ? 'trade' : 'browse',
+  };
+}
+
+// Keep All shows chronological, but open a usable example when one is available.
+const startingListing = listings.find(listing => !listing.archived &&
+  planVisit([listing.show], exampleVisit(listing), purchaseDate, purchaseTime).candidates.some(c => c.canSave)
+) ?? listings[0];
+
 const kindLabel = (kind: string) => kind === 'vip' ? 'VIP entry' : kind === 'trade' ? 'Trade session' : 'General admission';
 const durationWords = (n: number) => n === 60 ? '1 usable hour' : n > 0 && n % 60 === 0 ? `${n / 60} usable hours` : `${formatDuration(n)} usable`;
 
@@ -48,7 +65,7 @@ function TicketDetails({ candidate }: { candidate: VisitCandidate }) {
   return <details className="ticket-details"><summary>See the ticket rules</summary>
     <div className="detail-content"><strong>{cost.rule?.label ?? (candidate.session.access === 'public-free' ? 'Free public session' : 'Admission needs confirmation')}</strong>
       {cost.rule && <p>Adult ticket {formatMoney(cost.rule.adultCents)} · {cost.rule.feeStatus === 'unknown' ? 'Fees not published' : `${formatMoney(cost.rule.serviceFeeCents ?? 0)} fee per paid ticket`}. {cost.rule.childPolicyKnown && cost.rule.childrenFreeThrough !== null ? `Children ${cost.rule.childrenFreeThrough} and under enter free with an adult.` : 'No child discount is assumed.'}</p>}
-      {cost.rule?.salesEndDate && <p>Advance sales end {shortDate(cost.rule.salesEndDate)}. This plan uses today’s purchase date: {purchaseDate}.</p>}
+      {cost.rule?.salesEndDate && <p>{cost.rule.salesEndTime ? `Advance sales close at ${formatTime(cost.rule.salesEndTime)} Pacific on` : 'Advance estimate through'} {shortDate(cost.rule.salesEndDate)}. This plan uses today’s purchase date: {purchaseDate}.</p>}
       <ul>{cost.notes.map(note => <li key={note}>{note}</li>)}</ul>
       <div className="source-links">{show.sources.filter(s => cost.rule?.sourceIds.includes(s.id) || candidate.session.sourceIds.includes(s.id)).map(s => <External key={s.id} href={s.url}>{s.label}</External>)}</div>
     </div>
@@ -65,27 +82,42 @@ function VisitResult({ candidate, alternatives, request, draftEdited, choose, op
 }) {
   const [saved, setSaved] = useState(false);
   const { show, session, cost } = candidate;
-  const canSave = candidate.canSave && !draftEdited;
+  const [expiredPrice, setExpiredPrice] = useState(false);
+  const canSave = candidate.canSave && !draftEdited && !expiredPrice;
   const isPast = request.date < purchaseDate;
   const sameShow = alternatives.filter(c => c.show.id === show.id);
   const tradeSession = show.sessions.find(s => s.date === request.date && s.kind === 'trade');
   const party = `${request.adults} ${request.adults === 1 ? 'adult' : 'adults'}${request.childAges.length ? ` + ${request.childAges.length === 1 ? `${[8, 11].includes(request.childAges[0]) ? 'an' : 'a'} ${request.childAges[0]}-year-old` : `children aged ${request.childAges.join(', ')}`}` : ''}`;
-  const save = () => { download(generatePocketHtml(candidate, request), `showwindow-${request.date}-${show.id}.html`, 'text/html;charset=utf-8'); setSaved(true); };
+  function save(calendar = false) {
+    // The tab can stay open past the ticket deadline, including between downloads.
+    const instant = new Date();
+    const current = planVisit([show], request, vegasDate.format(instant), vegasTime.format(instant));
+    if (!current.candidates.some(c => c.id === candidate.id && c.canSave && c.cost.totalCents === cost.totalCents)) {
+      setExpiredPrice(true);
+      return;
+    }
+    if (calendar) download(buildIcs(candidate, request), `showwindow-${request.date}.ics`, 'text/calendar;charset=utf-8');
+    else {
+      download(generatePocketHtml(candidate, request), `showwindow-${request.date}-${show.id}.html`, 'text/html;charset=utf-8');
+      setSaved(true);
+    }
+  }
   return <article className="visit-result" aria-labelledby="result-title">
     <h2 id="result-title">Your window at {show.organizer === 'Front Row Card Show' ? 'Front Row' : show.organizer}</h2>
-    <p className="result-location">{show.venue.name} · {longDate(request.date)}{isPast && ' · Past visit date'}</p>
+    <p className="result-location">{show.venue.name} · {longDate(request.date)}{isPast && ' · Archived example'}</p>
     {sameShow.length > 1 && <div className="session-tabs" role="group" aria-label="Session options">{[...sameShow].sort((a, b) => ['general', 'vip', 'trade'].indexOf(a.session.kind) - ['general', 'vip', 'trade'].indexOf(b.session.kind)).map(c => <button key={c.id} aria-pressed={c.id === candidate.id} onClick={() => choose(c.id)}>{kindLabel(c.session.kind)}</button>)}</div>}
     <div className={`window-panel ${candidate.status !== 'fits' ? 'uncertain' : ''}`}>
       <div className="window-metrics"><div><strong>{durationWords(candidate.usableMinutes)}</strong><span>{candidate.usableMinutes ? `${formatTime(candidate.visitStart)} – ${formatTime(candidate.visitEnd)}` : `Up to ${formatDuration(candidate.possibleMinutes)} may be possible`}</span></div><div className="price"><strong>{cost.totalCents !== null ? formatMoney(cost.totalCents) : cost.minimumCents !== null ? `${formatMoney(cost.minimumCents)}+` : 'Unknown'}</strong><span>{cost.totalCents !== null ? 'Party admission total' : 'Admission needs confirmation'}</span>{cost.rule && <small className="price-rule">{cost.rule.label}</small>}</div></div>
       <Timeline candidate={candidate} request={request} />
       <p className="door-note">{session.kind === 'vip' ? 'VIP doors' : session.kind === 'trade' ? 'Trade session' : 'General doors'} {session.kind === 'trade' ? 'starts' : 'open'} at {formatTime(session.start)}.</p>
-      <div className="result-actions"><div><p className="party-note">{party}{cost.freeChildren ? ` · ${cost.freeChildren === 1 ? 'Child admission free' : `${cost.freeChildren} children free`}` : ''}</p><TicketDetails candidate={candidate} /></div><button className="primary" onClick={save} disabled={!canSave}>{isPast ? 'Save historical plan' : 'Save arrival plan'}</button></div>
+      <div className="result-actions"><div><p className="party-note">{party}{cost.freeChildren ? ` · ${cost.freeChildren === 1 ? 'Child admission free' : `${cost.freeChildren} children free`}` : ''}</p><TicketDetails candidate={candidate} /></div><button className="primary" onClick={() => save()} disabled={!canSave}>{isPast ? 'Save historical plan' : 'Save arrival plan'}</button></div>
+      {expiredPrice && <p role="alert" className="confirmation-note">This admission estimate has expired. Reload to check current terms before saving.</p>}
       {draftEdited && <p className="confirmation-note">This result uses your previous visit details. Select Find my window to update it and enable eligible downloads.</p>}
       {candidate.status !== 'fits' && <div className="confirmation-note"><strong>{candidate.status === 'over-budget' ? 'Over your admission budget' : 'These details need confirmation'}</strong><ul>{candidate.issues.map(issue => <li key={issue}>{issue}</li>)}</ul><p>Saving is available when the session, destination and party admission total are confirmed.</p></div>}
-      {saved && canSave && <div className="saved-message" role="status">Your pocket plan was downloaded. Open the HTML file on your phone or print it. The calendar plan is tentative. {isPast ? 'It records a past visit date.' : 'Check current terms and arrange any required admission before leaving.'} <button className="text-button" onClick={() => download(buildIcs(candidate, request), `showwindow-${request.date}.ics`, 'text/calendar;charset=utf-8')}>Download tentative calendar plan</button></div>}
+      {saved && canSave && <div className="saved-message" role="status">Your pocket plan was downloaded. Open the HTML file on your phone or print it. The calendar plan is tentative. {isPast ? 'It records a past visit date.' : 'Check current terms and arrange any required admission before leaving.'} <button className="text-button" onClick={() => save(true)}>Download tentative calendar plan</button></div>}
     </div>
     {sameShow.filter(c => c.id !== candidate.id).map(c => <button className="comparison-row" key={c.id} onClick={() => choose(c.id)}><span><strong>{c.session.kind === 'vip' && c.usableMinutes > candidate.usableMinutes ? `VIP gives you ${formatDuration(c.usableMinutes - candidate.usableMinutes)} more` : `${kindLabel(c.session.kind)} · ${durationWords(c.usableMinutes)}`}</strong><small>{formatTime(c.visitStart)} – {formatTime(c.visitEnd)} · {c.cost.totalCents !== null ? formatMoney(c.cost.totalCents) : 'Total unconfirmed'}</small></span><Icon name="arrow" /></button>)}
-    <section className="before-you-go"><h3>Know before you go</h3><div className="logistics"><div><Icon name="pin" /><p><strong>{show.venue.name}</strong><span>{show.venue.address || 'Venue TBA'}</span>{show.venue.indoorDirections && <span>{show.venue.indoorDirections}</span>}{show.venue.status === 'confirmed' && <External href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${show.venue.name} ${show.venue.address}`)}`}>Open directions</External>}</p></div><div><Icon name="car" /><p><strong>{show.parking.status === 'free' ? 'Free parking' : show.parking.status === 'paid' ? 'Paid parking' : 'Parking unconfirmed'}</strong><span>{show.parking.note}</span></p></div><div><Icon name="clock" /><p><strong>{tradeSession ? 'Trade session' : kindLabel(session.kind)}</strong><span>{tradeSession ? `${formatTime(tradeSession.start)} – ${formatTime(tradeSession.end)}` : `${formatTime(session.start)} – ${formatTime(session.end)}`}</span>{tradeSession?.access === 'attendees-only' && <span>For show attendees; confirm access.</span>}</p></div></div>
+    <section className="before-you-go"><h3>Know before you go</h3><div className="logistics"><div><Icon name="pin" /><p><strong>{show.venue.name}</strong><span>{show.venue.address || 'Venue TBA'}</span>{show.venue.indoorDirections && <span>{show.venue.indoorDirections}</span>}{show.venue.status === 'confirmed' && <External href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${show.venue.name} ${show.venue.address}`)}`}>Open directions</External>}</p></div><div><Icon name="car" /><p><strong>{show.parking.status === 'free' ? 'Free parking' : show.parking.status === 'paid' ? 'Paid parking' : 'Parking unconfirmed'}</strong><span>{show.parking.note}</span></p></div><div><Icon name="clock" /><p><strong>{tradeSession ? 'Trade session' : kindLabel(session.kind)}</strong><span>{tradeSession ? `${formatTime(tradeSession.start)} – ${formatTime(tradeSession.end)}` : `${formatTime(session.start)} – ${formatTime(session.end)}`}</span>{tradeSession?.access === 'attendees-only' && <span>For show attendees. Confirm access.</span>}{tradeSession?.access === 'ticket' && <span>{tradeSession.note}</span>}</p></div></div>
       {show.services.length > 0 && <details className="service-details"><summary>Advertised services & collecting goal</summary><ul>{show.services.map(service => <li key={service.label}><strong>{service.label}</strong> — {service.detail}</li>)}</ul></details>}
     </section>
     <button className="provenance" onClick={openSources}><Icon name="file" /><span>Reviewed organizer information · <em>Sources and limitations</em></span></button>
@@ -111,7 +143,7 @@ function VisitForm({ value, submit, onEdit }: {
     if (ages.trim() && !/^\d{1,2}(\s*,\s*\d{1,2})*$/.test(ages.trim())) localErrors.push('Separate child ages with commas, for example 7, 10.');
     if (!/^\d+(\.\d{1,2})?$/.test(budget)) localErrors.push('Enter an admission budget with no more than two decimal places.');
     const request = { ...draft, childAges: ages.trim() ? ages.split(',').map(n => Number(n.trim())) : [], budgetCents: Math.round(Number(budget) * 100) };
-    const validated = planVisit(events, request, purchaseDate).errors;
+    const validated = planVisit(events, request, purchaseDate, purchaseTime).errors;
     setErrors([...localErrors, ...validated]);
     if (!localErrors.length && !validated.length) submit(request);
   }
@@ -129,16 +161,16 @@ function VisitForm({ value, submit, onEdit }: {
   </form>;
 }
 
-function AllShows({ selectShow }: { selectShow: (show: CardShow) => void }) {
+function AllShows({ selectShow }: { selectShow: (listing: Listing) => void }) {
   const [query, setQuery] = useState('');
-  const shown = events.filter(show => `${show.name} ${show.venue.name} ${show.venue.city}`.toLowerCase().includes(query.toLowerCase()));
-  return <><div className="page-intro"><h1>Find your next card day.</h1><p>Las Vegas metro · October–December 2026</p></div><div className="directory-toolbar"><p>{events.length} reviewed show listings · Updated October 12, 2026</p><label>Search shows or venues<input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Try Rio or Santa Fe" /></label></div>
-    <div className="show-directory">{shown.map(show => <article className="show-row" key={show.id}><div className="date-block"><strong>{new Date(`${show.dateStart}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })}</strong><span>{show.dateStart.slice(-2)}{show.dateEnd !== show.dateStart ? `–${show.dateEnd.slice(-2)}` : ''}</span></div><div className="show-description"><h2>{show.name}</h2><p>{show.venue.name} · {show.venue.city}</p><p className="muted">{show.categories.map(c => labels[c]).join(' · ')}</p><span className={show.conflicts.length || show.venue.status !== 'confirmed' || show.tickets.every(t => t.adultCents === null) ? 'status-note' : 'status-note clear'}>{show.venue.status === 'tba' ? 'Venue TBA' : show.conflicts.length ? 'Sources need attention' : show.tickets.every(t => t.adultCents === null) ? 'Admission not published' : 'Reviewed organizer sources'}</span></div><button className="outline" onClick={() => selectShow(show)}>Plan a visit <Icon name="arrow" /></button></article>)}{!shown.length && <p className="empty-state">No reviewed listing matches that search.</p>}</div><p className="directory-limit">This is a curated research snapshot, not a complete or live event feed. Dates and ticket terms can change. Each plan links to the organizer so you can check before leaving.</p></>;
+  const shown = listings.filter(({ show }) => `${show.name} ${show.venue.name} ${show.venue.city}`.toLowerCase().includes(query.toLowerCase()));
+  return <><div className="page-intro"><h1>{expired ? 'Archived shows' : 'Find your next card day.'}</h1><p>Las Vegas metro · October 2026–January 2027</p></div><div className="directory-toolbar"><p>{events.length} reviewed show listings · Updated December 13, 2026</p><label>Search shows or venues<input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Try Rio or Santa Fe" /></label></div>
+    <div className="show-directory">{shown.map(({ show, session, archived }) => <article className="show-row" key={show.id}><div className="date-block"><strong>{new Date(`${show.dateStart}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })}</strong><span>{show.dateStart.slice(-2)}{show.dateEnd !== show.dateStart ? `–${show.dateEnd.slice(-2)}` : ''}</span></div><div className="show-description"><h2>{show.name}</h2><p>{show.venue.name} · {show.venue.city}</p><p className="muted">{show.categories.map(c => labels[c]).join(' · ')}</p><span className={show.conflicts.length || show.venue.status !== 'confirmed' || show.tickets.every(t => t.adultCents === null) ? 'status-note' : 'status-note clear'}>{show.venue.status === 'tba' ? 'Venue TBA' : show.conflicts.length ? 'Sources need attention' : show.tickets.every(t => t.adultCents === null) ? 'Admission not published' : 'Reviewed organizer sources'}</span></div><button className="outline" onClick={() => selectShow({ show, session, archived })}>{archived ? 'Archived example' : 'Plan a visit'} <Icon name="arrow" /></button></article>)}{!shown.length && <p className="empty-state">No reviewed listing matches that search.</p>}</div><p className="directory-limit">This is a curated research snapshot, not a complete or live event feed. Dates and ticket terms can change. Each plan links to the organizer so you can check before leaving.</p></>;
 }
 
 function Sources({ selected, setSelected }: { selected: string; setSelected: (id: string) => void }) {
   const shown = selected === 'all' ? events : events.filter(show => show.id === selected);
-  return <><div className="page-intro"><h1>A useful plan has receipts.</h1><p>Every hour, price and destination should be something you can check.</p></div><section className="source-method"><div><h2>From organizer text to a reviewed plan</h2><p>Qwen3.5-4B, an open model running locally, proposes structured facts from individual organizer and ticket pages. A curator checks the proposal against each source. Code then calculates your time overlap and party admission; the model never decides whether a visit fits your budget.</p><p>The demo uses a reviewed snapshot: accepted model fields and facts checked directly against organizers. The model execution receipt records partial extractions and rejected proposals.</p><p>When sources disagree, ShowWindow keeps the disagreement visible. Unknown fees, uncertain hours and TBA venues block a saved arrival plan.</p><External href="https://github.com/agammann/showwindow-vegas/blob/main/docs/open-model-pipeline.md">Read the model pipeline & actual run evidence</External></div><aside><strong>Snapshot limits</strong><ul><li>Reviewed October 12, 2026.</li><li>Las Vegas metro, through December 2026.</li><li>No live availability or guaranteed inventory.</li><li>Admission budget excludes parking, travel and card purchases.</li><li>Plans are research, not tickets or reservations.</li></ul></aside></section>
+  return <><div className="page-intro"><h1>A useful plan has receipts.</h1><p>Every hour, price and destination should be something you can check.</p></div><section className="source-method"><div><h2>From organizer text to a reviewed plan</h2><p>Qwen3.5-4B, an open model running locally, proposes structured facts from individual organizer and ticket pages. A curator checks the proposal against each source. Code then calculates your time overlap and party admission; the model never decides whether a visit fits your budget.</p><p>The demo uses a reviewed snapshot: accepted model fields and facts checked directly against organizers. The model execution receipt records partial extractions and rejected proposals.</p><p>When sources disagree, ShowWindow keeps the disagreement visible. Unknown fees, uncertain hours and TBA venues block a saved arrival plan.</p><External href="https://github.com/agammann/showwindow-vegas/blob/main/docs/open-model-pipeline.md">Read the model pipeline & actual run evidence</External></div><aside><strong>Snapshot limits</strong><ul><li>Last updated December 13, 2026.</li><li>Las Vegas metro, through January 17, 2027.</li><li>No live availability or guaranteed inventory.</li><li>Admission budget excludes parking, travel and card purchases.</li><li>Plans are research, not tickets or reservations.</li></ul></aside></section>
     <label className="source-filter">Show sources<select value={selected} onChange={e => setSelected(e.target.value)}><option value="all">All reviewed shows</option>{events.map(show => <option key={show.id} value={show.id}>{show.name}</option>)}</select></label>
     {shown.map(show => <section key={show.id} className="show-sources"><h2>{show.name}</h2>{show.conflicts.map(conflict => <div className="source-conflict" key={conflict.id}><strong>{conflict.summary}</strong><ul>{conflict.claims.map((claim, index) => <li key={index}>{show.sources.find(s => s.id === claim.sourceId)?.label}: {claim.text}</li>)}</ul></div>)}<div className="source-table">{show.sources.map(source => <article key={source.id}><div><span className="source-kind">{source.kind} · Checked {source.checkedAt}</span><h3><External href={source.url}>{source.label}</External></h3><p>{source.summary}</p></div></article>)}</div>{show.notes.length > 0 && <details className="source-notes"><summary>Review notes & missing information</summary><ul>{show.notes.map(note => <li key={note}>{note}</li>)}</ul></details>}</section>)}
   </>;
@@ -146,12 +178,12 @@ function Sources({ selected, setSelected }: { selected: string; setSelected: (id
 
 export default function App() {
   const [page, setPage] = useState<'plan' | 'shows' | 'sources'>('plan');
-  const [request, setRequest] = useState(tradeExample);
+  const [request, setRequest] = useState(() => exampleVisit(startingListing));
   const [formKey, setFormKey] = useState(0);
   const [draftEdited, setDraftEdited] = useState(false);
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [sourceShow, setSourceShow] = useState('all');
-  const result = useMemo(() => planVisit(events, request, purchaseDate), [request]);
+  const result = useMemo(() => planVisit(events, request, purchaseDate, purchaseTime), [request]);
   const candidate = selectVisitCandidate(result.candidates, chosenId, request.goal);
   const go = (next: typeof page) => {
     setPage(next);
@@ -163,29 +195,22 @@ export default function App() {
     setChosenId(null);
     setDraftEdited(false);
   };
-  const selectShow = (show: CardShow) => {
-    const session = show.sessions.find(s => s.kind === 'general') ?? show.sessions[0];
-    const next: VisitRequest = {
-      ...tradeExample,
-      date: session?.date ?? show.dateStart,
-      from: session?.start ?? '10:00',
-      until: session?.end ?? '18:00',
-      budgetCents: 3000,
-      categories: allCategories,
-      goal: session?.kind === 'trade' ? 'trade' : 'browse',
-    };
-    setRequest(next);
-    setChosenId(session ? `${show.id}:${session.id}` : null);
+  const selectShow = (listing: Listing) => {
+    setRequest(exampleVisit(listing));
+    setChosenId(`${listing.show.id}:${listing.session.id}`);
     setDraftEdited(false);
     setFormKey(k => k + 1);
     go('plan');
   };
   return <><a className="skip-link" href="#main">Skip to planner</a><header className="site-header"><button className="wordmark" onClick={() => go('plan')}>ShowWindow</button><nav aria-label="Main navigation"><button aria-current={page === 'plan' ? 'page' : undefined} onClick={() => go('plan')}>Plan a visit</button><button aria-current={page === 'shows' ? 'page' : undefined} onClick={() => go('shows')}>All shows</button><button aria-current={page === 'sources' ? 'page' : undefined} onClick={() => go('sources')}>Sources</button></nav><span className="region"><Icon name="pin" />Las Vegas, NV</span></header>
     <main id="main">
+      {expired && page !== 'sources' && <p className="confirmation-note" role="status">
+        No upcoming shows remain in this reviewed snapshot. These archived examples are for reference only.
+      </p>}
       {page === 'plan' ? <>
         <div className="page-intro">
-          <h1>Make time for the right show.</h1>
-          <p>Explore Las Vegas card shows reviewed October 12, 2026. Check current organizer details before making a trip.</p>
+          <h1>{expired ? 'Explore an archived visit.' : 'Make time for the right show.'}</h1>
+          <p>Explore reviewed Las Vegas card shows through January 17, 2027. Check current organizer details before making a trip.</p>
         </div>
         <div className="planner-layout">
           <VisitForm key={formKey} value={request} submit={submit} onEdit={() => setDraftEdited(true)} />
@@ -206,6 +231,6 @@ export default function App() {
         </div>
       </> : page === 'shows' ? <AllShows selectShow={selectShow} /> : <Sources selected={sourceShow} setSelected={setSourceShow} />}
     </main>
-    <footer className="site-footer"><span>ShowWindow · Las Vegas collector visits</span><div><button onClick={() => { setSourceShow('all'); go('sources'); }}>Sources & limitations</button><External href="https://github.com/agammann/showwindow-vegas">Open source</External></div><p>Organizer information reviewed October 12, 2026. Check the latest source before leaving.</p></footer>
+    <footer className="site-footer"><span>ShowWindow · Las Vegas collector visits</span><div><button onClick={() => { setSourceShow('all'); go('sources'); }}>Sources & limitations</button><External href="https://github.com/agammann/showwindow-vegas">Open source</External></div><p>Snapshot updated December 13, 2026. Check the latest source before leaving.</p></footer>
   </>;
 }

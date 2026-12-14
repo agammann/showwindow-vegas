@@ -1,10 +1,18 @@
 # Vegas event sources
 
-This snapshot was checked on **2026-10-12**, the project’s client date. It covers **2026-10-13 through 2026-12-31** and contains **10 canonical shows with published physical venues**, plus **one announced event whose location remains TBA**. All session clocks use local Las Vegas time in `HH:mm`; they are not UTC timestamps. Multi-day shows have one event record with separate visit sessions.
+Updated **2026-12-13** in Las Vegas. The snapshot covers October 13, 2026 through January 17, 2027, with 13 listings and 43 visitor sessions. Earlier entries retain their October 12 checks unless noted. All session clocks use local Las Vegas time in `HH:mm`; they are not UTC timestamps. Multi-day shows have one event record with separate visit sessions.
 
 The data is a reviewed regional snapshot, not an exhaustive calendar or a live availability feed. It uses organizer, organizer-linked ticketing and official venue pages. No flyer images, vendor inventory, crowd estimates, attendance figures or individual card availability are included.
 
-## Source inventory
+## December 13, 2026 review
+
+- [Sin City](https://sincitycardshow.com/) still lists December 19–20 at the Rio, 10 AM–5 PM both days. [Rio](https://www.riolasvegas.com/transportation) confirms free parking. Visitor access, prices, fees and child terms remain unverified, so saving stays blocked.
+- [Front Row](https://frontrowcardshow.com/collections/las-vegas) at the [Rio Convention Center](https://frontrowcardshow.com/pages/parking-and-transportation-information), January 9–10. GA 11 AM–5 PM and VIP from 10 AM both days. [Leap](https://events.leapevents.com/event/front-row-card-show-las-vegas-2027-january-9-10) lists GA $10.79, one-day VIP $20.79 and weekend VIP $25.79 including $0.79 per ticket. Its offer metadata lists January 8 at 11:58 PM Pacific as the cutoff. The planner stops using advance prices at that minute in Las Vegas. Door bases are $15, $25 and $30 respectively. The [FAQ](https://frontrowcardshow.com/pages/faqs-1) confirms free admission through age 10 with a parent or guardian. Saturday 5–9 PM Trade Night is free for attendees and vendors. The planner cannot establish proof of attendance.
+- [Las Vegas Card Show schedule](https://lasvegascardshow.com/schedule) and [Ahern location](https://lasvegascardshow.com/location), January 16–17. GA 11 AM–5 PM and VIP from 10 AM both days. Free parking. [Organizer terms](https://lasvegascardshow.com/tickets) allow children through age 12 free with a paid adult. [Treasure](https://www.ontreasure.com/events/las-vegas-card-show-01162027/tickets) lists day GA $10.30, weekend GA $20.60 and weekend VIP $36.05 including $0.30, $0.60 and $1.05 respectively. Door GA bases are $15 and $25. The day discount ends when the show starts. January 15 is the last full pre-show day used for advance estimates, not a claimed ticket deadline. [Saturday Trade Night](https://lasvegascardshow.com/trade-night) runs 5–9 PM. VIP includes entry. GA and standalone access are unconfirmed, so the planner prices only the verified VIP route.
+
+For both January shows, door fees and child VIP privileges remain unknown. The planner applies the published child thresholds to GA only. No vendor load-in or load-out is a visitor session. These additions were checked manually and are separate from the October model run.
+
+## Original source inventory
 
 | Event records | Primary sources | What was established |
 |---|---|---|
@@ -43,7 +51,7 @@ Display typography, venue entrance detail, address enrichment and fields outside
 - A free session has a zero admission price and zero fee. Total Eclipse’s public entry and Genesis’s Saturday trade night are explicitly free.
 - Front Row’s trade night is described as free for show attendees. It is modeled as `attendees-only`, with the paid show admission rule retained; it is not treated as a standalone free public event.
 - A child discount requires a published age cutoff and adult accompaniment rule. Front Row and Next Level use age 10 inclusive; Fest uses age 12 inclusive. PokeKon and Genesis paid-ticket child rules remain unknown. An all-ages or family-friendly description does not establish a discount.
-- Front Row advance sales end at midnight Friday, October 23. `salesEndDate` is a purchase-date boundary, not a reason to reject an October 24–25 visit booked before the deadline.
+- October Front Row advance sales end at midnight Friday, October 23. `salesEndDate` is a purchase-date boundary, not a reason to reject an October 24–25 visit booked before the deadline.
 - `weekend` coverage means the complete multi-day ticket offer; Fest’s VIP offer explicitly covers all three days. It does not mean that a one-day admission price can be multiplied or promoted into a multi-day pass.
 
 ## Conflicts and omitted facts
@@ -58,4 +66,4 @@ Sin City, Genesis and Fest are tagged `general` where the checked primary text d
 
 ## Scope exclusions
 
-[Las Vegas Card Show](https://lasvegascardshow.com/) published October 3–4, before the snapshot’s visit range, and January 16–17, 2027, after it. [Vegas TCG Exchange](https://www.vegastcgexchange.com/) published September 5–6. [Vegas ToyCon](https://vegastoycon.com/) is an adjacent mixed toy/pop-culture convention and is excluded from the dedicated card-show count. Weekly leagues and tournaments are excluded. No cancellation was established, and no Henderson or North Las Vegas show was verified; neither finding proves the absence of other events.
+[Las Vegas Card Show](https://lasvegascardshow.com/) also published October 3–4, before the visit range. [Vegas TCG Exchange](https://www.vegastcgexchange.com/) published September 5–6. [Vegas ToyCon](https://vegastoycon.com/) is an adjacent mixed toy/pop-culture convention and is excluded from the dedicated card-show count. Weekly leagues and tournaments are excluded. No cancellation was established, and no Henderson or North Las Vegas show was verified; neither finding proves the absence of other events.

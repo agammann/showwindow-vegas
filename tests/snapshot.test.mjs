@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { planVisit } from '../src/lib/planner.ts';
+import { planVisit, reviewedListings } from '../src/lib/planner.ts';
 import { generatePocketHtml, buildIcs } from '../src/lib/export.ts';
 
 const shows = JSON.parse(fs.readFileSync(new URL('../src/data/events.json', import.meta.url), 'utf8'));
@@ -112,7 +112,7 @@ test('snapshot show dates, source dates and same-day session boundaries are inte
   for (const show of shows) {
     assert.ok(validDate(show.dateStart) && validDate(show.dateEnd), `${show.id} date range is invalid`);
     assert.ok(show.dateStart <= show.dateEnd, `${show.id} ends before it starts`);
-    assert.ok(show.dateStart >= '2026-10-13' && show.dateEnd <= '2026-12-31', `${show.id} is outside the curated window`);
+    assert.ok(show.dateStart >= '2026-10-13' && show.dateEnd <= '2027-01-17', `${show.id} is outside the curated window`);
     for (const source of show.sources) assert.ok(validDate(source.checkedAt), `${show.id} source check date is invalid`);
     const sessionIds = new Set();
     for (const session of show.sessions) {
@@ -127,4 +127,88 @@ test('snapshot show dates, source dates and same-day session boundaries are inte
     }
     for (const ticket of show.tickets) if (ticket.salesEndDate) assert.ok(validDate(ticket.salesEndDate), `${show.id} ticket ${ticket.id} has an invalid deadline`);
   }
+});
+
+test('remaining session dates precede archives even during a multi-day show', () => {
+  const listings = reviewedListings(shows, '2027-01-17');
+  assert.equal(listings[0].session.date, '2027-01-17');
+  assert.equal(listings[0].archived, false);
+  assert.ok(listings.slice(1).every(row => row.archived));
+});
+
+test('expired snapshot opens the most recent archived example', () => {
+  const listings = reviewedListings(shows, '2027-01-18');
+  assert.ok(listings.every(row => row.archived));
+  assert.equal(listings[0].session.date, '2027-01-17');
+});
+
+const reviewDay = '2026-12-13';
+function visit(date, kind, changes = {}, today = reviewDay, time = '12:00') {
+  const request = { ...base, date, from: '10:00', until: '18:00', childAges: [],
+    budgetCents: 10000, categories: ['general'], goal: kind === 'trade' ? 'trade' : 'browse', ...changes };
+  const candidate = planVisit(shows, request, today, time).candidates.find(c => c.session.kind === kind);
+  assert.ok(candidate, `${date} ${kind}`);
+  return { candidate, request };
+}
+
+function blocked({ candidate, request }) {
+  assert.equal(candidate.canSave, false);
+  assert.throws(() => generatePocketHtml(candidate, request), /confirmed/);
+  assert.throws(() => buildIcs(candidate, request), /confirmed/);
+}
+
+test('December review keeps unpriced Sin City and adds two January weekends', () => {
+  const current = reviewedListings(shows, reviewDay).filter(row => !row.archived);
+  assert.deepEqual(current.map(row => row.session.date), ['2026-12-19', '2027-01-09', '2027-01-16']);
+  for (const date of ['2026-12-19', '2026-12-20']) {
+    const result = visit(date, 'general');
+    assert.equal(result.candidate.cost.totalCents, null);
+    blocked(result);
+  }
+});
+
+for (const [name, days, cutoff, ga, vip, fee, door, lastDay] of [
+  ['Front Row', ['2027-01-09', '2027-01-10'], 10, 1079, 2079, 79, 1500, '2027-01-08'],
+  ['LVCS', ['2027-01-16', '2027-01-17'], 12, 1030, 3605, 30, 1500, '2027-01-15'],
+]) {
+  test(`${name} confirms both days, per-ticket fees, age boundary and early entry`, () => {
+    for (const date of days) {
+      const { candidate, request } = visit(date, 'general', { childAges: [cutoff, cutoff + 1] }, lastDay);
+      assert.deepEqual([candidate.visitStart, candidate.visitEnd], ['11:00', '17:00']);
+      assert.equal(candidate.cost.totalCents, ga * 2);
+      assert.equal(candidate.cost.feeCents, fee * 2);
+      assert.equal(candidate.cost.freeChildren, 1);
+      assert.ok(generatePocketHtml(candidate, request).includes(date));
+      assert.ok(buildIcs(candidate, request).includes('T110000'));
+      const early = visit(date, 'vip').candidate;
+      assert.deepEqual([early.visitStart, early.visitEnd, early.cost.totalCents], ['10:00', '17:00', vip]);
+      assert.ok(early.canSave);
+      blocked(visit(date, 'vip', { childAges: [cutoff] }));
+      const atDoor = visit(date, 'general', { purchaseMode: 'door' });
+      assert.equal(atDoor.candidate.cost.minimumCents, door);
+      assert.equal(atDoor.candidate.cost.totalCents, null);
+      blocked(atDoor);
+      blocked(visit(date, 'general', {}, days[0]));
+    }
+  });
+}
+
+test('Saturday trade eligibility differs by organizer', () => {
+  const evening = { from: '17:00', until: '22:00' };
+  const front = visit('2027-01-09', 'trade', evening);
+  assert.equal(front.candidate.session.access, 'attendees-only');
+  blocked(front);
+  const { candidate } = visit('2027-01-16', 'trade', evening);
+  assert.deepEqual([candidate.visitStart, candidate.visitEnd], ['17:00', '21:00']);
+  assert.equal(candidate.cost.totalCents, 3605);
+  assert.match(candidate.cost.rule.label, /VIP/);
+  assert.ok(candidate.canSave);
+  blocked(visit('2027-01-16', 'trade', { ...evening, purchaseMode: 'door' }));
+  blocked(visit('2027-01-16', 'trade', { ...evening, budgetCents: 1030 }));
+});
+
+test('Leap advance eligibility stops at the published Pacific cutoff', () => {
+  assert.ok(visit('2027-01-09', 'general', {}, '2027-01-08', '23:57').candidate.canSave);
+  blocked(visit('2027-01-09', 'general', {}, '2027-01-08', '23:58'));
+  blocked(visit('2027-01-10', 'vip', {}, '2027-01-08', '23:59'));
 });

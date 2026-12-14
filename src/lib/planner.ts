@@ -2,6 +2,21 @@ import type { CardShow, PlanResult, ShowSession, TicketRule, VisitCandidate, Vis
 
 export const DEFAULT_PURCHASE_DATE = '2026-10-12';
 
+export function reviewedListings(shows: CardShow[], today: string) {
+  // Upcoming dates first, then the most recent archive dates.
+  function compareDates(a: string, b: string) {
+    if (a < today && b < today) return b.localeCompare(a);
+    if (a < today) return 1;
+    if (b < today) return -1;
+    return a.localeCompare(b);
+  }
+  return shows.map(show => {
+    const [session] = [...show.sessions].sort((a, b) =>
+      compareDates(a.date, b.date) || Number(b.kind === 'general') - Number(a.kind === 'general'));
+    return { show, session, archived: session.date < today };
+  }).sort((a, b) => compareDates(a.session.date, b.session.date));
+}
+
 export function selectVisitCandidate(candidates: readonly VisitCandidate[], chosenId: string | null, goal: VisitRequest['goal']): VisitCandidate | undefined {
   const chosen = candidates.find(candidate => candidate.id === chosenId);
   if (chosen) return chosen;
@@ -97,14 +112,21 @@ function costForRule(rule: TicketRule, request: VisitRequest): VisitCost {
   return { minimumCents, totalCents: childrenKnown && feeKnown ? minimumCents : null, paidPeople, freeChildren, feeCents, rule, notes };
 }
 
-function visitCost(show: CardShow, session: ShowSession, request: VisitRequest, today: string): VisitCost {
+function visitCost(show: CardShow, session: ShowSession, request: VisitRequest, today: string, purchaseTime?: string): VisitCost {
   if (session.access === 'public-free') {
     return { minimumCents: 0, totalCents: 0, paidPeople: 0, freeChildren: request.childAges.length, feeCents: 0, rule: null,
       notes: ['The organizer explicitly advertises this session as free to the public.'] };
   }
   const eligibleKind = session.access === 'attendees-only' ? 'general' : session.kind;
   const modeRules = show.tickets.filter(rule => rule.sessionKinds.includes(eligibleKind) && (rule.purchaseMode === request.purchaseMode || rule.purchaseMode === 'either'));
-  const rules = modeRules.filter(rule => !rule.salesEndDate || (validDate(rule.salesEndDate) && today <= rule.salesEndDate));
+  const rules = modeRules.filter(rule => {
+    if (!rule.salesEndDate) return !rule.salesEndTime;
+    if (!validDate(rule.salesEndDate) || today > rule.salesEndDate) return false;
+    if (today < rule.salesEndDate || !rule.salesEndTime) return true;
+    const cutoff = minutes(rule.salesEndTime);
+    const now = minutes(purchaseTime);
+    return cutoff !== null && now !== null && now < cutoff;
+  });
   if (!rules.length) {
     return unknownCost([modeRules.length ? 'The published sales window has ended or cannot be verified. Choose another purchase mode.' : 'No published admission rule matches this session and purchase mode.']);
   }
@@ -119,7 +141,7 @@ function goalAllows(session: ShowSession, goal: VisitRequest['goal']): boolean {
   return goal === 'trade' ? session.kind === 'trade' || session.kind === 'general' : session.kind === 'general' || session.kind === 'vip';
 }
 
-export function planVisit(shows: CardShow[], request: VisitRequest, today: string = DEFAULT_PURCHASE_DATE): PlanResult {
+export function planVisit(shows: CardShow[], request: VisitRequest, today: string = DEFAULT_PURCHASE_DATE, purchaseTime?: string): PlanResult {
   const errors = validateRequest(request);
   if (!validDate(today)) errors.push('Purchase date must be a valid YYYY-MM-DD date.');
   const result: PlanResult = { candidates: [], errors, skipped: [] };
@@ -158,7 +180,7 @@ export function planVisit(shows: CardShow[], request: VisitRequest, today: strin
       const usableMinutes = Math.max(0, Math.min(until, conservativeEnd) - visitStart);
       const possibleMinutes = Math.max(0, Math.min(until, possibleEnd) - visitStart);
       if (!possibleMinutes) continue;
-      const cost = visitCost(show, session, request, today);
+      const cost = visitCost(show, session, request, today, purchaseTime);
       const reasons = [`${formatDuration(usableMinutes)} overlaps the published ${session.kind === 'vip' ? 'VIP' : session.kind === 'trade' ? 'trade' : 'general admission'} session.`];
       if (session.kind === 'vip') reasons.push('This option requires the published early-entry ticket.');
       reasons.push(request.goal === 'grading' ? 'Grading submissions are advertised; acceptance deadlines and service terms still apply.'

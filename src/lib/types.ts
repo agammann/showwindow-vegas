@@ -32,6 +32,7 @@ export interface TicketRule {
   childPolicyKnown: boolean;
   purchaseMode: 'advance' | 'door' | 'either';
   salesEndDate?: string;
+  salesEndTime?: string;
   coverage: 'day' | 'weekend' | 'session';
   sourceIds: string[];
   note?: string;
