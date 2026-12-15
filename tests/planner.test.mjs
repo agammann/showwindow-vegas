@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createServer } from 'vite';
 import { validateRequest, planVisit, selectVisitCandidate, formatMoney, formatTime, formatDuration } from '../src/lib/planner.ts';
 
 const request = changes => ({ date: '2026-10-24', from: '10:00', until: '12:00', adults: 2, childAges: [10], budgetCents: 5000, goal: 'browse', categories: ['pokemon'], purchaseMode: 'advance', ...changes });
@@ -267,6 +270,22 @@ test('only browsing prefers general admission within the first ranked show and s
   const uncertain = { ...general, status: 'needs-confirmation', canSave: false };
   assert.equal(selectVisitCandidate([first, otherShow], null, 'browse'), first);
   assert.equal(selectVisitCandidate([first, uncertain], null, 'browse'), first);
+});
+
+test('the price shows only the recommended ticket’s note before the ticket rules', async t => {
+  const vite = await createServer({ server: { middlewareMode: true, hmr: false, watch: null } });
+  t.after(() => vite.close());
+  const { default: events } = await vite.ssrLoadModule('/src/data/events.ts');
+  const [advance, door] = show().tickets;
+  const ticket = { ...advance, salesEndDate: undefined, note: 'Bring the printed pass.' };
+  events.splice(0, events.length, show({ tickets: [{ ...door, note: 'Use the side entrance.' }, ticket] }));
+  const { default: App } = await vite.ssrLoadModule('/src/App.tsx');
+  const price = () => renderToStaticMarkup(createElement(App)).match(/<div class="price">(.*?)<\/div>/s)[1];
+
+  assert.match(price(), /Advance GA.*Bring the printed pass\./s);
+  assert.doesNotMatch(price(), /Use the side entrance/);
+  delete ticket.note;
+  assert.doesNotMatch(price(), /Bring the printed pass|Use the side entrance/);
 });
 
 test('formatters handle money, wall time and duration without inventing missing values', () => {

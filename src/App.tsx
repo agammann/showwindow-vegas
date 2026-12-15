@@ -110,7 +110,14 @@ function VisitResult({ candidate, alternatives, request, draftEdited, choose, op
     <p className="result-location">{show.venue.name} · {longDate(request.date)}{isPast && ' · Archived example'}</p>
     {sameShow.length > 1 && <div className="session-tabs" role="group" aria-label="Session options">{[...sameShow].sort((a, b) => ['general', 'vip', 'trade'].indexOf(a.session.kind) - ['general', 'vip', 'trade'].indexOf(b.session.kind)).map(c => <button key={c.id} aria-pressed={c.id === candidate.id} onClick={() => choose(c.id)}>{kindLabel(c.session.kind)}</button>)}</div>}
     <div className={`window-panel ${candidate.status !== 'fits' ? 'uncertain' : ''}`}>
-      <div className="window-metrics"><div><strong>{durationWords(candidate.usableMinutes)}</strong><span>{candidate.usableMinutes ? `${formatTime(candidate.visitStart)} – ${formatTime(candidate.visitEnd)}` : `Up to ${formatDuration(candidate.possibleMinutes)} may be possible`}</span></div><div className="price"><strong>{cost.totalCents !== null ? formatMoney(cost.totalCents) : cost.minimumCents !== null ? `${formatMoney(cost.minimumCents)}+` : 'Unknown'}</strong><span>{cost.totalCents !== null ? 'Party admission total' : 'Admission needs confirmation'}</span>{cost.rule && <small className="price-rule">{cost.rule.label}</small>}</div></div>
+      <div className="window-metrics"><div><strong>{durationWords(candidate.usableMinutes)}</strong><span>{candidate.usableMinutes ? `${formatTime(candidate.visitStart)} – ${formatTime(candidate.visitEnd)}` : `Up to ${formatDuration(candidate.possibleMinutes)} may be possible`}</span></div>
+        <div className="price">
+          <strong>{cost.totalCents !== null ? formatMoney(cost.totalCents) : cost.minimumCents !== null ? `${formatMoney(cost.minimumCents)}+` : 'Unknown'}</strong>
+          <span>{cost.totalCents !== null ? 'Party admission total' : 'Admission needs confirmation'}</span>
+          {cost.rule && <small className="price-rule">{cost.rule.label}</small>}
+          {cost.rule?.note && <small>{cost.rule.note}</small>}
+        </div>
+      </div>
       <Timeline candidate={candidate} request={request} />
       <p className="door-note">{session.kind === 'vip' ? 'VIP doors' : session.kind === 'trade' ? 'Trade session' : 'General doors'} {session.kind === 'trade' ? 'starts' : 'open'} at {formatTime(session.start)}.</p>
       <div className="result-actions"><div><p className="party-note">{party}{cost.freeChildren ? ` · ${cost.freeChildren === 1 ? 'Child admission free' : `${cost.freeChildren} children free`}` : ''}</p><TicketDetails candidate={candidate} /></div><button className="primary" aria-describedby="save-reminder" onClick={() => save()} disabled={!canSave}>{isPast ? 'Save historical plan' : 'Save arrival plan'}</button></div>
