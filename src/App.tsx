@@ -84,6 +84,8 @@ function VisitResult({ candidate, alternatives, request, draftEdited, choose, op
   const [saved, setSaved] = useState(false);
   const { show, session, cost } = candidate;
   const [expiredPrice, setExpiredPrice] = useState(false);
+  const organizerCheckedAt = show.sources.filter(source => source.kind === 'organizer')
+    .map(source => source.checkedAt).sort().at(-1);
   const canSave = candidate.canSave && !draftEdited && !expiredPrice;
   const isPast = request.date < purchaseDate;
   const sameShow = alternatives.filter(c => c.show.id === show.id);
@@ -113,7 +115,10 @@ function VisitResult({ candidate, alternatives, request, draftEdited, choose, op
       <p className="door-note">{session.kind === 'vip' ? 'VIP doors' : session.kind === 'trade' ? 'Trade session' : 'General doors'} {session.kind === 'trade' ? 'starts' : 'open'} at {formatTime(session.start)}.</p>
       <div className="result-actions"><div><p className="party-note">{party}{cost.freeChildren ? ` · ${cost.freeChildren === 1 ? 'Child admission free' : `${cost.freeChildren} children free`}` : ''}</p><TicketDetails candidate={candidate} /></div><button className="primary" aria-describedby="save-reminder" onClick={() => save()} disabled={!canSave}>{isPast ? 'Save historical plan' : 'Save arrival plan'}</button></div>
       <p id="save-reminder" className="save-reminder">
-        <strong>Snapshot updated {snapshotDate}.</strong> Saving a plan doesn’t reserve admission. Confirm hours and ticket requirements with the organizer before you go.
+        <strong>{organizerCheckedAt
+          ? <>Organizer information last checked <time dateTime={organizerCheckedAt}>{longDate(organizerCheckedAt)}</time>.</>
+          : <>Snapshot updated {snapshotDate}.</>}</strong>{' '}
+        Saving a plan doesn’t reserve admission. Confirm hours and ticket requirements with the organizer before you go.
       </p>
       {expiredPrice && <p role="alert" className="confirmation-note">This admission estimate has expired. Reload to check current terms before saving.</p>}
       {draftEdited && <p className="confirmation-note">This result uses your previous visit details. Select Find my window to update it and enable eligible downloads.</p>}
