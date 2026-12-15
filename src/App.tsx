@@ -9,6 +9,7 @@ const labels: Record<Category, string> = { pokemon: 'Pokémon', sports: 'Sports'
 const allCategories = Object.keys(labels) as Category[];
 const shortDate = (date: string) => new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
 const longDate = (date: string) => new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
+const snapshotDate = <time dateTime="2026-12-13">December 13, 2026</time>;
 const now = new Date();
 const vegasDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' });
 const vegasTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Los_Angeles', hour: '2-digit', minute: '2-digit' });
@@ -110,7 +111,10 @@ function VisitResult({ candidate, alternatives, request, draftEdited, choose, op
       <div className="window-metrics"><div><strong>{durationWords(candidate.usableMinutes)}</strong><span>{candidate.usableMinutes ? `${formatTime(candidate.visitStart)} – ${formatTime(candidate.visitEnd)}` : `Up to ${formatDuration(candidate.possibleMinutes)} may be possible`}</span></div><div className="price"><strong>{cost.totalCents !== null ? formatMoney(cost.totalCents) : cost.minimumCents !== null ? `${formatMoney(cost.minimumCents)}+` : 'Unknown'}</strong><span>{cost.totalCents !== null ? 'Party admission total' : 'Admission needs confirmation'}</span>{cost.rule && <small className="price-rule">{cost.rule.label}</small>}</div></div>
       <Timeline candidate={candidate} request={request} />
       <p className="door-note">{session.kind === 'vip' ? 'VIP doors' : session.kind === 'trade' ? 'Trade session' : 'General doors'} {session.kind === 'trade' ? 'starts' : 'open'} at {formatTime(session.start)}.</p>
-      <div className="result-actions"><div><p className="party-note">{party}{cost.freeChildren ? ` · ${cost.freeChildren === 1 ? 'Child admission free' : `${cost.freeChildren} children free`}` : ''}</p><TicketDetails candidate={candidate} /></div><button className="primary" onClick={() => save()} disabled={!canSave}>{isPast ? 'Save historical plan' : 'Save arrival plan'}</button></div>
+      <div className="result-actions"><div><p className="party-note">{party}{cost.freeChildren ? ` · ${cost.freeChildren === 1 ? 'Child admission free' : `${cost.freeChildren} children free`}` : ''}</p><TicketDetails candidate={candidate} /></div><button className="primary" aria-describedby="save-reminder" onClick={() => save()} disabled={!canSave}>{isPast ? 'Save historical plan' : 'Save arrival plan'}</button></div>
+      <p id="save-reminder" className="save-reminder">
+        <strong>Snapshot updated {snapshotDate}.</strong> Saving a plan doesn’t reserve admission. Confirm hours and ticket requirements with the organizer before you go.
+      </p>
       {expiredPrice && <p role="alert" className="confirmation-note">This admission estimate has expired. Reload to check current terms before saving.</p>}
       {draftEdited && <p className="confirmation-note">This result uses your previous visit details. Select Find my window to update it and enable eligible downloads.</p>}
       {candidate.status !== 'fits' && <div className="confirmation-note"><strong>{candidate.status === 'over-budget' ? 'Over your admission budget' : 'These details need confirmation'}</strong><ul>{candidate.issues.map(issue => <li key={issue}>{issue}</li>)}</ul><p>Saving is available when the session, destination and party admission total are confirmed.</p></div>}
@@ -231,6 +235,6 @@ export default function App() {
         </div>
       </> : page === 'shows' ? <AllShows selectShow={selectShow} /> : <Sources selected={sourceShow} setSelected={setSourceShow} />}
     </main>
-    <footer className="site-footer"><span>ShowWindow · Las Vegas collector visits</span><div><button onClick={() => { setSourceShow('all'); go('sources'); }}>Sources & limitations</button><External href="https://github.com/agammann/showwindow-vegas">Open source</External></div><p>Snapshot updated December 13, 2026. Check the latest source before leaving.</p></footer>
+    <footer className="site-footer"><span>ShowWindow · Las Vegas collector visits</span><div><button onClick={() => { setSourceShow('all'); go('sources'); }}>Sources & limitations</button><External href="https://github.com/agammann/showwindow-vegas">Open source</External></div>{(page !== 'plan' || !candidate) && <p>Snapshot updated {snapshotDate}. Check the latest source before leaving.</p>}</footer>
   </>;
 }
