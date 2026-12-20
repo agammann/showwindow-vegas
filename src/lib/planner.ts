@@ -199,7 +199,11 @@ export function planVisit(shows: CardShow[], request: VisitRequest, today: strin
         || session.access === 'unpublished' || cost.totalCents === null || show.conflicts.some(item => item.severity === 'blocking');
       const status: VisitCandidate['status'] = cost.minimumCents !== null && cost.minimumCents > request.budgetCents
         ? 'over-budget' : uncertain ? 'needs-confirmation' : 'fits';
-      if (status === 'over-budget') issues.push(`The published minimum of ${formatMoney(cost.minimumCents)} exceeds your ${formatMoney(request.budgetCents)} admission budget.`);
+      if (status === 'over-budget' && cost.minimumCents !== null) {
+        const shortfall = formatMoney(cost.minimumCents - request.budgetCents);
+        const amount = cost.totalCents === null ? 'The published minimum' : 'Party admission';
+        issues.push(`${amount} of ${formatMoney(cost.minimumCents)} exceeds your ${formatMoney(request.budgetCents)} admission budget by ${shortfall}.`);
+      }
       result.candidates.push({ id: `${show.id}:${session.id}`, show, session, usableMinutes, possibleMinutes,
         visitStart: clock(visitStart), visitEnd: clock(visitEnd), cost, status, reasons, issues: [...new Set(issues)],
         canSave: status === 'fits' && usableMinutes > 0 });

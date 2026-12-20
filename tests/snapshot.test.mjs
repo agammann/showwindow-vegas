@@ -193,6 +193,17 @@ for (const [name, days, cutoff, ga, vip, fee, door, lastDay] of [
   });
 }
 
+test('Front Row explains a one-cent shortfall and allows the exact advance total', () => {
+  const party = { adults: 2, childAges: [11] };
+  const short = visit('2027-01-09', 'general', { ...party, budgetCents: 3236 });
+  assert.equal(short.candidate.cost.totalCents, 3237);
+  assert.equal(short.candidate.status, 'over-budget');
+  blocked(short);
+  assert.match(short.candidate.issues.join(' '), /\$32\.37 exceeds your \$32\.36 admission budget by \$0\.01/);
+  const exact = visit('2027-01-09', 'general', { ...party, budgetCents: 3237 });
+  assert.ok(exact.candidate.canSave);
+});
+
 test('Saturday trade eligibility differs by organizer', () => {
   const evening = { from: '17:00', until: '22:00' };
   const front = visit('2027-01-09', 'trade', evening);

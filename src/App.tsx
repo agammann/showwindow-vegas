@@ -120,7 +120,14 @@ function VisitResult({ candidate, alternatives, request, draftEdited, choose, op
       </div>
       <Timeline candidate={candidate} request={request} />
       <p className="door-note">{session.kind === 'vip' ? 'VIP doors' : session.kind === 'trade' ? 'Trade session' : 'General doors'} {session.kind === 'trade' ? 'starts' : 'open'} at {formatTime(session.start)}.</p>
-      <div className="result-actions"><div><p className="party-note">{party}{cost.freeChildren ? ` · ${cost.freeChildren === 1 ? 'Child admission free' : `${cost.freeChildren} children free`}` : ''}</p><TicketDetails candidate={candidate} /></div><button className="primary" aria-describedby="save-reminder" onClick={() => save()} disabled={!canSave}>{isPast ? 'Save historical plan' : 'Save arrival plan'}</button></div>
+      <div className="result-actions"><div><p className="party-note">{party}{cost.freeChildren ? ` · ${cost.freeChildren === 1 ? 'Child admission free' : `${cost.freeChildren} children free`}` : ''}</p><TicketDetails candidate={candidate} /></div><button className="primary" aria-describedby={candidate.status === 'fits' ? 'save-reminder' : 'save-issues save-reminder'} onClick={() => save()} disabled={!canSave}>{isPast ? 'Save historical plan' : 'Save arrival plan'}</button></div>
+      {candidate.status !== 'fits' && <div id="save-issues" className="confirmation-note">
+        <strong>{candidate.status === 'over-budget' ? 'Over your admission budget' : 'These details need confirmation'}</strong>
+        <ul>{candidate.issues.map(issue => <li key={issue}>{issue}</li>)}</ul>
+        <p>{candidate.status === 'over-budget'
+          ? 'To save a plan, adjust your budget or visit details and select Find my window again.'
+          : 'Saving is available when the session, destination and party admission total are confirmed.'}</p>
+      </div>}
       <p id="save-reminder" className="save-reminder">
         <strong>{organizerCheckedAt
           ? <>Organizer information last checked <time dateTime={organizerCheckedAt}>{longDate(organizerCheckedAt)}</time>.</>
@@ -129,7 +136,6 @@ function VisitResult({ candidate, alternatives, request, draftEdited, choose, op
       </p>
       {expiredPrice && <p role="alert" className="confirmation-note">This admission estimate has expired. Reload to check current terms before saving.</p>}
       {draftEdited && <p className="confirmation-note">This result uses your previous visit details. Select Find my window to update it and enable eligible downloads.</p>}
-      {candidate.status !== 'fits' && <div className="confirmation-note"><strong>{candidate.status === 'over-budget' ? 'Over your admission budget' : 'These details need confirmation'}</strong><ul>{candidate.issues.map(issue => <li key={issue}>{issue}</li>)}</ul><p>Saving is available when the session, destination and party admission total are confirmed.</p></div>}
       {saved && canSave && <div className="saved-message" role="status">Your pocket plan was downloaded. Open the HTML file on your phone or print it. The calendar plan is tentative. {isPast ? 'It records a past visit date.' : 'Check current terms and arrange any required admission before leaving.'} <button className="text-button" onClick={() => save(true)}>Download tentative calendar plan</button></div>}
     </div>
     {sameShow.filter(c => c.id !== candidate.id).map(c => <button className="comparison-row" key={c.id} onClick={() => choose(c.id)}><span><strong>{c.session.kind === 'vip' && c.usableMinutes > candidate.usableMinutes ? `VIP gives you ${formatDuration(c.usableMinutes - candidate.usableMinutes)} more` : `${kindLabel(c.session.kind)} · ${durationWords(c.usableMinutes)}`}</strong><small>{formatTime(c.visitStart)} – {formatTime(c.visitEnd)} · {c.cost.totalCents !== null ? formatMoney(c.cost.totalCents) : 'Total unconfirmed'}</small></span><Icon name="arrow" /></button>)}
