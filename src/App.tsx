@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import events from './data/events';
-import { reviewedListings, planVisit, selectVisitCandidate, formatMoney, formatTime, formatDuration } from './lib/planner';
+import { reviewedListings, validateRequest, planVisit, selectVisitCandidate, formatMoney, formatTime, formatDuration } from './lib/planner';
 import { generatePocketHtml, buildIcs } from './lib/export';
 import type { Category, VisitCandidate, VisitRequest } from './lib/types';
 
@@ -10,14 +10,9 @@ const allCategories = Object.keys(labels) as Category[];
 const shortDate = (date: string) => new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
 const longDate = (date: string) => new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
 const snapshotDate = <time dateTime="2026-12-13">December 13, 2026</time>;
-const now = new Date();
 const vegasDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' });
 const vegasTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Los_Angeles', hour: '2-digit', minute: '2-digit' });
-const purchaseDate = vegasDate.format(now);
-const purchaseTime = vegasTime.format(now);
-const listings = reviewedListings(events, purchaseDate);
-const expired = listings[0].archived;
-type Listing = typeof listings[number];
+type Listing = ReturnType<typeof reviewedListings>[number];
 
 function exampleVisit({ session }: Listing): VisitRequest {
   return {
@@ -26,11 +21,6 @@ function exampleVisit({ session }: Listing): VisitRequest {
     categories: allCategories, goal: session.kind === 'trade' ? 'trade' : 'browse',
   };
 }
-
-// Keep All shows chronological, but open a usable example when one is available.
-const startingListing = listings.find(listing => !listing.archived &&
-  planVisit([listing.show], exampleVisit(listing), purchaseDate, purchaseTime).candidates.some(c => c.canSave)
-) ?? listings[0];
 
 const kindLabel = (kind: string) => kind === 'vip' ? 'VIP entry' : kind === 'trade' ? 'Trade session' : 'General admission';
 const durationWords = (n: number) => n === 60 ? '1 usable hour' : n > 0 && n % 60 === 0 ? `${n / 60} usable hours` : `${formatDuration(n)} usable`;
@@ -61,7 +51,7 @@ function Timeline({ candidate, request }: { candidate: VisitCandidate; request: 
   </div>;
 }
 
-function TicketDetails({ candidate }: { candidate: VisitCandidate }) {
+function TicketDetails({ candidate, purchaseDate }: { candidate: VisitCandidate; purchaseDate: string }) {
   const { cost, show } = candidate;
   return <details className="ticket-details"><summary>See the ticket rules</summary>
     <div className="detail-content"><strong>{cost.rule?.label ?? (candidate.session.access === 'public-free' ? 'Free public session' : 'Admission needs confirmation')}</strong>
@@ -73,7 +63,8 @@ function TicketDetails({ candidate }: { candidate: VisitCandidate }) {
   </details>;
 }
 
-function VisitResult({ candidate, alternatives, request, draftEdited, choose, openSources }: {
+function VisitResult({ purchaseDate, candidate, alternatives, request, draftEdited, choose, openSources }: {
+  purchaseDate: string;
   candidate: VisitCandidate;
   alternatives: VisitCandidate[];
   request: VisitRequest;
@@ -120,7 +111,7 @@ function VisitResult({ candidate, alternatives, request, draftEdited, choose, op
       </div>
       <Timeline candidate={candidate} request={request} />
       <p className="door-note">{session.kind === 'vip' ? 'VIP doors' : session.kind === 'trade' ? 'Trade session' : 'General doors'} {session.kind === 'trade' ? 'starts' : 'open'} at {formatTime(session.start)}.</p>
-      <div className="result-actions"><div><p className="party-note">{party}{cost.freeChildren ? ` · ${cost.freeChildren === 1 ? 'Child admission free' : `${cost.freeChildren} children free`}` : ''}</p><TicketDetails candidate={candidate} /></div><button className="primary" aria-describedby={candidate.status === 'fits' ? 'save-reminder' : 'save-issues save-reminder'} onClick={() => save()} disabled={!canSave}>{isPast ? 'Save historical plan' : 'Save arrival plan'}</button></div>
+      <div className="result-actions"><div><p className="party-note">{party}{cost.freeChildren ? ` · ${cost.freeChildren === 1 ? 'Child admission free' : `${cost.freeChildren} children free`}` : ''}</p><TicketDetails candidate={candidate} purchaseDate={purchaseDate} /></div><button className="primary" aria-describedby={candidate.status === 'fits' ? 'save-reminder' : 'save-issues save-reminder'} onClick={() => save()} disabled={!canSave}>{isPast ? 'Save historical plan' : 'Save arrival plan'}</button></div>
       {candidate.status !== 'fits' && <div id="save-issues" className="confirmation-note">
         <strong>{candidate.status === 'over-budget' ? 'Over your admission budget' : 'These details need confirmation'}</strong>
         <ul>{candidate.issues.map(issue => <li key={issue}>{issue}</li>)}</ul>
@@ -165,7 +156,7 @@ function VisitForm({ value, submit, onEdit }: {
     if (ages.trim() && !/^\d{1,2}(\s*,\s*\d{1,2})*$/.test(ages.trim())) localErrors.push('Separate child ages with commas, for example 7, 10.');
     if (!/^\d+(\.\d{1,2})?$/.test(budget)) localErrors.push('Enter an admission budget with no more than two decimal places.');
     const request = { ...draft, childAges: ages.trim() ? ages.split(',').map(n => Number(n.trim())) : [], budgetCents: Math.round(Number(budget) * 100) };
-    const validated = planVisit(events, request, purchaseDate, purchaseTime).errors;
+    const validated = validateRequest(request);
     setErrors([...localErrors, ...validated]);
     if (!localErrors.length && !validated.length) submit(request);
   }
@@ -183,7 +174,8 @@ function VisitForm({ value, submit, onEdit }: {
   </form>;
 }
 
-function AllShows({ selectShow }: { selectShow: (listing: Listing) => void }) {
+function AllShows({ listings, selectShow }: { listings: Listing[]; selectShow: (listing: Listing) => void }) {
+  const expired = listings[0].archived;
   const [query, setQuery] = useState('');
   const shown = listings.filter(({ show }) => `${show.name} ${show.venue.name} ${show.venue.city}`.toLowerCase().includes(query.toLowerCase()));
   return <><div className="page-intro"><h1>{expired ? 'Archived shows' : 'Find your next card day.'}</h1><p>Las Vegas metro · October 2026–January 2027</p></div><div className="directory-toolbar"><p>{events.length} reviewed show listings · Updated December 13, 2026</p><label>Search shows or venues<input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Try Rio or Santa Fe" /></label></div>
@@ -200,19 +192,31 @@ function Sources({ selected, setSelected }: { selected: string; setSelected: (id
 
 export default function App() {
   const [page, setPage] = useState<'plan' | 'shows' | 'sources'>('plan');
-  const [request, setRequest] = useState(() => exampleVisit(startingListing));
+  const [now, setNow] = useState(() => new Date());
+  const purchaseDate = vegasDate.format(now);
+  const purchaseTime = vegasTime.format(now);
+  const listings = useMemo(() => reviewedListings(events, purchaseDate), [purchaseDate]);
+  const expired = listings[0].archived;
+  const [request, setRequest] = useState(() => {
+    const first = listings.find(listing => !listing.archived &&
+      planVisit([listing.show], exampleVisit(listing), purchaseDate, purchaseTime).candidates.some(c => c.canSave)
+    );
+    return exampleVisit(first ?? listings[0]);
+  });
   const [formKey, setFormKey] = useState(0);
   const [draftEdited, setDraftEdited] = useState(false);
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [sourceShow, setSourceShow] = useState('all');
-  const result = useMemo(() => planVisit(events, request, purchaseDate, purchaseTime), [request]);
+  const result = useMemo(() => planVisit(events, request, purchaseDate, purchaseTime), [request, purchaseDate, purchaseTime]);
   const candidate = selectVisitCandidate(result.candidates, chosenId, request.goal);
   const go = (next: typeof page) => {
+    setNow(new Date());
     setPage(next);
     if (next !== 'plan') setDraftEdited(false);
     window.scrollTo({ top: 0 });
   };
   const submit = (next: VisitRequest) => {
+    setNow(new Date());
     setRequest(next);
     setChosenId(null);
     setDraftEdited(false);
@@ -240,6 +244,7 @@ export default function App() {
             {candidate ? <>
               <VisitResult
                 key={`${candidate.id}:${JSON.stringify(request)}:${draftEdited}`}
+                purchaseDate={purchaseDate}
                 candidate={candidate}
                 alternatives={result.candidates}
                 request={request}
@@ -251,7 +256,7 @@ export default function App() {
             </> : <div className="empty-state"><Icon name="clock" /><h2>No published session fits these filters.</h2><p>Try another date, different hours or “Other / mixed cards” under More interests. A missing match does not mean a show has no cards you like; it means the checked sources do not establish that fit.</p><button className="outline" onClick={() => go('shows')}>Browse reviewed shows</button></div>}
           </section>
         </div>
-      </> : page === 'shows' ? <AllShows selectShow={selectShow} /> : <Sources selected={sourceShow} setSelected={setSourceShow} />}
+      </> : page === 'shows' ? <AllShows listings={listings} selectShow={selectShow} /> : <Sources selected={sourceShow} setSelected={setSourceShow} />}
     </main>
     <footer className="site-footer"><span>ShowWindow · Las Vegas collector visits</span><div><button onClick={() => { setSourceShow('all'); go('sources'); }}>Sources & limitations</button><External href="https://github.com/agammann/showwindow-vegas">Open source</External></div>{(page !== 'plan' || !candidate) && <p>Snapshot updated {snapshotDate}. Check the latest source before leaving.</p>}</footer>
   </>;

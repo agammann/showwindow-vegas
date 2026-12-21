@@ -298,3 +298,18 @@ test('formatters handle money, wall time and duration without inventing missing 
   assert.equal(formatDuration(60), '1h');
   assert.equal(formatDuration(0), '0m');
 });
+
+test('a new estimate in the same app module observes the Pacific sales cutoff', async t => {
+  const vite = await createServer({ server: { middlewareMode: true, hmr: false, watch: null } });
+  t.after(() => vite.close());
+  const { default: events } = await vite.ssrLoadModule('/src/data/events.ts');
+  const [ticket] = show().tickets;
+  events.splice(0, events.length, show({ tickets: [{ ...ticket, salesEndTime: '23:58' }] }));
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-10-24T06:57:00Z') });
+  const { default: App } = await vite.ssrLoadModule('/src/App.tsx');
+  const render = () => renderToStaticMarkup(createElement(App));
+  assert.match(render(), /Party admission total/);
+  t.mock.timers.tick(60_000);
+  assert.match(render(), /Admission needs confirmation/);
+  assert.doesNotMatch(render(), /Party admission total/);
+});
