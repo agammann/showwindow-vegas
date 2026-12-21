@@ -2,6 +2,8 @@
 
 A Las Vegas card-show visit planner by [agammann](https://github.com/agammann). Enter the hours you have, the people coming with you, your collecting interests and an admission budget. ShowWindow compares the published visitor sessions and produces a pocket plan when the destination, hours and party admission can be established.
 
+[Could one adult and a 10-year-old see Front Row from 10 am to noon?](docs/images/desktop.jpg) At the October 24, 2026 advance prices, **$10.79 bought one hour** of general admission for the pair. VIP covered both hours for **$20.79**.
+
 [Source repository](https://github.com/agammann/showwindow-vegas) · [Open ShowWindow](https://agammann.github.io/showwindow-vegas/)
 
 [DEV Week 2 submission](https://dev.to/agammann/showwindow-a-card-show-visit-that-fits-your-actual-afternoon-49i7)
