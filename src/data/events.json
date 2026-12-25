@@ -1899,7 +1899,7 @@
         "label": "Front Row • January in Las Vegas",
         "url": "https://frontrowcardshow.com/collections/las-vegas",
         "kind": "organizer",
-        "checkedAt": "2026-12-13",
+        "checkedAt": "2026-12-24",
         "summary": "January 9–10 at the Rio. GA 11 AM to 5 PM, VIP from 10 AM. Saturday Trade Night 5–9 PM. Lists card categories and grading submissions."
       },
       {
@@ -1907,15 +1907,15 @@
         "label": "Leap • January tickets",
         "url": "https://events.leapevents.com/event/front-row-card-show-las-vegas-2027-january-9-10",
         "kind": "ticketing",
-        "checkedAt": "2026-12-13",
-        "summary": "GA $10.79, day VIP $20.79, weekend VIP $25.79, including $0.79 per ticket. Door bases $15, $25 and $30. Advance offers valid through January 8 at 11:58 PM Pacific."
+        "checkedAt": "2026-12-24",
+        "summary": "GA $10.79, day VIP $20.79, weekend VIP $25.79, including $0.79 per ticket. Door bases $15, $25 and $30. The visible offer prices were rechecked December 24; the precise 11:58 PM Pacific cutoff was last checked December 13."
       },
       {
         "id": "front-row-faq",
         "label": "Front Row FAQs",
         "url": "https://frontrowcardshow.com/pages/faqs-1",
         "kind": "organizer",
-        "checkedAt": "2026-12-13",
+        "checkedAt": "2026-12-24",
         "summary": "Children 10 and under enter free with a parent or guardian. Trade Night is free for attendees and vendors. Door tickets are limited."
       },
       {
@@ -1923,7 +1923,7 @@
         "label": "Front Row parking",
         "url": "https://frontrowcardshow.com/pages/parking-and-transportation-information",
         "kind": "organizer",
-        "checkedAt": "2026-12-13",
+        "checkedAt": "2026-12-24",
         "summary": "Rio Convention Center, free parking."
       },
       {
@@ -1931,7 +1931,7 @@
         "label": "Rio transportation",
         "url": "https://www.riolasvegas.com/transportation",
         "kind": "venue",
-        "checkedAt": "2026-12-13",
+        "checkedAt": "2026-12-24",
         "summary": "Rio confirms free self and valet parking."
       }
     ],
@@ -1963,7 +1963,8 @@
     ],
     "notes": [
       "Trade Night requires show attendance or vendor status. Confirm proof of admission before travelling.",
-      "Door fees and early-entry privileges for children are unconfirmed."
+      "Door fees and early-entry privileges for children are unconfirmed.",
+      "December 24 organizer and ticket pages confirm January 9–10 hours, venue and ticket prices. The precise Leap cutoff remains the earlier December 13 observation; the organizer advertises midnight January 8. The planner keeps the earlier conservative cutoff."
     ]
   },
   {
@@ -2169,7 +2170,8 @@
     "services": [],
     "notes": [
       "The organizer confirms VIP Trade Night access. General admission and free child admission do not establish evening or early entry.",
-      "Advance estimates cover purchases before opening weekend. The organizer raises the single-day online price when the show starts."
+      "Advance estimates cover purchases before opening weekend. The organizer raises the single-day online price when the show starts.",
+      "December 24 organizer pages still show January 16–17 hours, venue, door and advance base admission and VIP Trade Night. Treasure checkout fees could not be refreshed; the per-ticket fee evidence remains dated December 13. Recheck the checkout total before buying."
     ],
     "sources": [
       {
@@ -2177,7 +2179,7 @@
         "label": "LVCS schedule",
         "url": "https://lasvegascardshow.com/schedule",
         "kind": "organizer",
-        "checkedAt": "2026-12-13",
+        "checkedAt": "2026-12-24",
         "summary": "January 16–17. VIP from 10 AM, GA from 11 AM, both days until 5 PM. Vendor setup excluded."
       },
       {
@@ -2185,7 +2187,7 @@
         "label": "LVCS venue and parking",
         "url": "https://lasvegascardshow.com/location",
         "kind": "organizer",
-        "checkedAt": "2026-12-13",
+        "checkedAt": "2026-12-24",
         "summary": "Ahern Luxury Boutique Hotel at 300 W Sahara Ave. Free attendee parking."
       },
       {
@@ -2193,7 +2195,7 @@
         "label": "LVCS admission",
         "url": "https://lasvegascardshow.com/tickets",
         "kind": "organizer",
-        "checkedAt": "2026-12-13",
+        "checkedAt": "2026-12-24",
         "summary": "Children 12 and under free with a paid adult. GA at the door $15 per day or $25 for the weekend. The single-day online discount ends when the show starts."
       },
       {
@@ -2209,7 +2211,7 @@
         "label": "LVCS Trade Night",
         "url": "https://lasvegascardshow.com/trade-night",
         "kind": "organizer",
-        "checkedAt": "2026-12-13",
+        "checkedAt": "2026-12-24",
         "summary": "Saturday 5–9 PM. VIP includes access. No verified standalone or GA admission."
       }
     ]
