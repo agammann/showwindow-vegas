@@ -1,8 +1,15 @@
 # Vegas event sources
 
-Updated **2026-12-13** in Las Vegas. The snapshot covers October 13, 2026 through January 17, 2027, with 13 listings and 43 visitor sessions. Earlier entries retain their October 12 checks unless noted. All session clocks use local Las Vegas time in `HH:mm`; they are not UTC timestamps. Multi-day shows have one event record with separate visit sessions.
+Updated **2026-12-24** in Las Vegas. The snapshot covers October 13, 2026 through January 17, 2027, with 13 listings and 43 visitor sessions. Earlier entries retain their October 12 checks unless noted. All session times use local Las Vegas time in `HH:mm` format. Multi-day shows have one event record with separate visit sessions.
 
 The data is a reviewed regional snapshot, not an exhaustive calendar or a live availability feed. It uses organizer, organizer-linked ticketing and official venue pages. No flyer images, vendor inventory, crowd estimates, attendance figures or individual card availability are included.
+
+## December 24, 2026 review
+
+The [event records](../src/data/events.json) include new checks of the January schedules, venues and admission terms. Two details still rely on the December 13 review.
+
+- **Front Row** ticket prices were rechecked. The planner keeps the earlier January 8 cutoff of 11:58 PM Pacific from Leap, even though the organizer lists midnight.
+- **Las Vegas Card Show** base admission and VIP Trade Night access were rechecked. The Treasure checkout fees still use the December 13 figures. Confirm the total at checkout.
 
 ## December 13, 2026 review
 
