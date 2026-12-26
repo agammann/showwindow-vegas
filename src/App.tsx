@@ -25,6 +25,10 @@ function exampleVisit({ session }: Listing): VisitRequest {
 const kindLabel = (kind: string) => kind === 'vip' ? 'VIP entry' : kind === 'trade' ? 'Trade session' : 'General admission';
 const durationWords = (n: number) => n === 60 ? '1 usable hour' : n > 0 && n % 60 === 0 ? `${n / 60} usable hours` : `${formatDuration(n)} usable`;
 
+const visitWindow = (candidate: VisitCandidate) => candidate.usableMinutes
+  ? `${formatTime(candidate.visitStart)} – ${formatTime(candidate.visitEnd)}`
+  : `Up to ${formatDuration(candidate.possibleMinutes)} may be possible`;
+
 function Icon({ name }: { name: 'pin' | 'car' | 'clock' | 'file' | 'arrow' | 'external' }) {
   const paths = { pin: <><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></>, car: <><path d="m4 10 2-6h12l2 6M3 10h18v8H3zM6 18v3m12-3v3" /><path d="M6 13h2m8 0h2" /></>, clock: <><circle cx="12" cy="12" r="9" /><path d="M12 6v6l4 2" /></>, file: <><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6" /></>, arrow: <path d="m9 5 7 7-7 7" />, external: <><path d="M14 3h7v7m0-7L10 14M10 3H3v18h18v-7" /></> };
   return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
@@ -44,7 +48,7 @@ function Timeline({ candidate, request }: { candidate: VisitCandidate; request: 
   const total = minutes(request.until) - minutes(request.from);
   const left = Math.max(0, (minutes(candidate.visitStart) - minutes(request.from)) / total * 100);
   const width = Math.max(0, candidate.usableMinutes / total * 100);
-  return <div className="timeline" aria-label={`${durationWords(candidate.usableMinutes)} between ${formatTime(candidate.visitStart)} and ${formatTime(candidate.visitEnd)}`}>
+  return <div className="timeline" role="img" aria-label={`${durationWords(candidate.usableMinutes)} · ${visitWindow(candidate)}`}>
     <div className="time-labels"><span>{formatTime(request.from)}</span><span>{formatTime(request.until)}</span></div>
     <div className="time-track"><div className="time-fill" style={{ left: `${left}%`, width: `${width}%` }} /></div>
     <div className="time-key"><span>{left > 0 ? `Doors open ${formatTime(candidate.session.start)}` : 'Published session'}</span><span>{candidate.usableMinutes > 0 ? 'Your visit' : 'Hours need confirmation'}</span></div>
@@ -101,7 +105,7 @@ function VisitResult({ purchaseDate, candidate, alternatives, request, draftEdit
     <p className="result-location">{show.venue.name} · {longDate(request.date)}{isPast && ' · Archived example'}</p>
     {sameShow.length > 1 && <div className="session-tabs" role="group" aria-label="Session options">{[...sameShow].sort((a, b) => ['general', 'vip', 'trade'].indexOf(a.session.kind) - ['general', 'vip', 'trade'].indexOf(b.session.kind)).map(c => <button key={c.id} aria-pressed={c.id === candidate.id} onClick={() => choose(c.id)}>{kindLabel(c.session.kind)}</button>)}</div>}
     <div className={`window-panel ${candidate.status !== 'fits' ? 'uncertain' : ''}`}>
-      <div className="window-metrics"><div><strong>{durationWords(candidate.usableMinutes)}</strong><span>{candidate.usableMinutes ? `${formatTime(candidate.visitStart)} – ${formatTime(candidate.visitEnd)}` : `Up to ${formatDuration(candidate.possibleMinutes)} may be possible`}</span></div>
+      <div className="window-metrics"><div><strong>{durationWords(candidate.usableMinutes)}</strong><span>{visitWindow(candidate)}</span></div>
         <div className="price">
           <strong>{cost.totalCents !== null ? formatMoney(cost.totalCents) : cost.minimumCents !== null ? `${formatMoney(cost.minimumCents)}+` : 'Unknown'}</strong>
           <span>{cost.totalCents !== null ? 'Party admission total' : 'Admission needs confirmation'}</span>
@@ -129,7 +133,7 @@ function VisitResult({ purchaseDate, candidate, alternatives, request, draftEdit
       {draftEdited && <p className="confirmation-note">This result uses your previous visit details. Select Find my window to update it and enable eligible downloads.</p>}
       {saved && canSave && <div className="saved-message" role="status">Your pocket plan was downloaded. Open the HTML file on your phone or print it. The calendar plan is tentative. {isPast ? 'It records a past visit date.' : 'Check current terms and arrange any required admission before leaving.'} <button className="text-button" onClick={() => save(true)}>Download tentative calendar plan</button></div>}
     </div>
-    {sameShow.filter(c => c.id !== candidate.id).map(c => <button className="comparison-row" key={c.id} onClick={() => choose(c.id)}><span><strong>{c.session.kind === 'vip' && c.usableMinutes > candidate.usableMinutes ? `VIP gives you ${formatDuration(c.usableMinutes - candidate.usableMinutes)} more` : `${kindLabel(c.session.kind)} · ${durationWords(c.usableMinutes)}`}</strong><small>{formatTime(c.visitStart)} – {formatTime(c.visitEnd)} · {c.cost.totalCents !== null ? formatMoney(c.cost.totalCents) : 'Total unconfirmed'}</small></span><Icon name="arrow" /></button>)}
+    {sameShow.filter(c => c.id !== candidate.id).map(c => <button className="comparison-row" key={c.id} onClick={() => choose(c.id)}><span><strong>{c.session.kind === 'vip' && c.usableMinutes > candidate.usableMinutes ? `VIP gives you ${formatDuration(c.usableMinutes - candidate.usableMinutes)} more` : `${kindLabel(c.session.kind)} · ${durationWords(c.usableMinutes)}`}</strong><small>{visitWindow(c)} · {c.cost.totalCents !== null ? formatMoney(c.cost.totalCents) : 'Total unconfirmed'}</small></span><Icon name="arrow" /></button>)}
     <section className="before-you-go"><h3>Know before you go</h3><div className="logistics"><div><Icon name="pin" /><p><strong>{show.venue.name}</strong><span>{show.venue.address || 'Venue TBA'}</span>{show.venue.indoorDirections && <span>{show.venue.indoorDirections}</span>}{show.venue.status === 'confirmed' && <External href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${show.venue.name} ${show.venue.address}`)}`}>Open directions</External>}</p></div><div><Icon name="car" /><p><strong>{show.parking.status === 'free' ? 'Free parking' : show.parking.status === 'paid' ? 'Paid parking' : 'Parking unconfirmed'}</strong><span>{show.parking.note}</span></p></div><div><Icon name="clock" /><p><strong>{tradeSession ? 'Trade session' : kindLabel(session.kind)}</strong><span>{tradeSession ? `${formatTime(tradeSession.start)} – ${formatTime(tradeSession.end)}` : `${formatTime(session.start)} – ${formatTime(session.end)}`}</span>{tradeSession?.access === 'attendees-only' && <span>For show attendees. Confirm access.</span>}{tradeSession?.access === 'ticket' && <span>{tradeSession.note}</span>}</p></div></div>
       {show.services.length > 0 && <details className="service-details"><summary>Advertised services & collecting goal</summary><ul>{show.services.map(service => <li key={service.label}><strong>{service.label}</strong> — {service.detail}</li>)}</ul></details>}
     </section>
